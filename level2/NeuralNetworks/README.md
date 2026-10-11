@@ -11,8 +11,14 @@
 
 ### 我的答案
 
-我之前就已经使用C++从零实现过一个简单的神经网络框架，并基于MNIST数据集实现了一个手写数字识别系统。该项目没有使用任何现有深度学习框架，而是仅依靠标准库自行实现了基础的线性代数支持、多种线性和非线性层、以及多种损失函数等内容。在此基础上，我实现了多层感知器(MLP)和卷积神经网络(CNN)两种模型来实现基于MNIST数据集的手写数字识别系统。
+我之前就已经使用C++从零实现过一个简单的神经网络框架，并基于MNIST数据集实现了一个手写数字识别系统。该项目没有使用任何现有深度学习框架，而是仅依靠标准库自行实现了基础的线性代数支持、多种线性和非线性层、以及多种损失函数等内容。在此基础上，我实现了多层感知器(MLP)和卷积神经网络(CNN)两种模型来实现基于MNIST数据集的手写数字识别系统。项目链接：[C++ Neural Network - Demo](https://github.com/HappyArno/cppnn-demo)；或者也可以通过该文件夹下的子模块访问：[cppnn-demo](./cppnn-demo/)。
 
-虽然该项目中的输入图像是28×28的灰度图，而题目要求的是8×8的点阵，但是两者均属于手写数字图像分类任务，而且实际上该项目增加了数据规模、模型复杂度和实现难度，另外后续只需简单调整网络输入维度与相关超参数，即可直接应用于8×8点阵数字的识别，所以我认为该项目不仅完全覆盖了本题考察的核心知识点，而且拥有更完整的可扩展架构。
+为了适配这个题目，我又在该项目的基础上写了一个基于UCI Optdigits数据集的8x8点阵版本的手写数字识别系统，详见[`main.cpp`](./main.cpp)。
 
-项目链接：[C++ Neural Network - Demo](https://github.com/HappyArno/cppnn-demo)；或者也可以通过该文件夹下的子模块访问：[cppnn-demo](./cppnn-demo/)。
+### Dataset
+
+This project includes the [Optical Recognition of Handwritten Digits](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits)
+dataset by E. Alpaydin and C. Kaynak (1998), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+The dataset is redistributed without modification.
