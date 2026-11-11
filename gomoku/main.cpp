@@ -1,11 +1,15 @@
 /*
 无禁手五子棋
 */
+#include <algorithm>
 #include <array>
 #include <cassert>
+#include <cstdint>
+#include <iomanip>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#include <vector>
 using namespace std;
 enum Side : int8_t
 {
@@ -190,6 +194,34 @@ struct Board
                 }
         return total;
     }
+    // 启发式挑选要搜索的点
+    vector<Position> generate_moves() const
+    {
+        bool has_stones = false;
+        array<array<bool, board_size>, board_size> candidate{};
+        for (int x = 0; x < board_size; x++)
+            for (int y = 0; y < board_size; y++)
+            {
+                if (at(x, y).is_empty())
+                    continue;
+                has_stones = true;
+                for (int dx = -2; dx <= 2; ++dx)
+                    for (int dy = -2; dy <= 2; ++dy)
+                    {
+                        Position p{x + dx, y + dy};
+                        if (check_position(p) && at(p).is_empty())
+                            candidate[p.x][p.y] = true;
+                    }
+            }
+        if (!has_stones)
+            return {{static_cast<int>(board_size / 2), static_cast<int>(board_size / 2)}};
+        vector<Position> moves;
+        for (int x = 0; x < board_size; x++)
+            for (int y = 0; y < board_size; y++)
+                if (candidate[x][y])
+                    moves.emplace_back(x, y);
+        return moves;
+    }
     static constexpr int SCORE_INF = 0x3f3f3f3f;
     static constexpr int WIN_SCORE = SCORE_INF - 1;
     int negamax(Side side, int depth, int ply, int alpha, int beta, optional<Position> *best_move = nullptr)
@@ -197,30 +229,28 @@ struct Board
         if (depth == 0)
             return evaluate(side);
         int best = -SCORE_INF;
-        for (int i = 0; i < board_size; i++)
-            for (int j = 0; j < board_size; j++)
+        for (Position position : generate_moves())
+        {
+            Cell &cell = at(position);
+            if (!cell.is_empty())
+                continue;
+            cell = side;
+            int score;
+            if (check_win(position))
+                score = WIN_SCORE - ply;
+            else
+                score = -negamax(swap_side(side), depth - 1, ply + 1, -beta, -alpha);
+            cell = Cell();
+            if (score > best)
             {
-                Position position{i, j};
-                Cell &cell = at(position);
-                if (!cell.is_empty())
-                    continue;
-                cell = side;
-                int score;
-                if (check_win(position))
-                    score = WIN_SCORE - ply;
-                else
-                    score = -negamax(swap_side(side), depth - 1, ply + 1, -beta, -alpha);
-                cell = Cell();
-                if (score > best)
-                {
-                    best = score;
-                    if (best_move)
-                        *best_move = position;
-                }
-                alpha = max(alpha, best);
-                if (alpha >= beta)
-                    return best;
+                best = score;
+                if (best_move)
+                    *best_move = position;
             }
+            alpha = max(alpha, best);
+            if (alpha >= beta)
+                return best;
+        }
         return best == -SCORE_INF ? 0 : best;
     }
     int negamax(Side side, int depth, optional<Position> *best_move = nullptr)
@@ -229,21 +259,25 @@ struct Board
     }
     void print() const
     {
-        cout << '+';
+        cout << "   ";
+        for (size_t i = 1; i <= board_size; i++)
+            cout << setw(2) << i;
+        cout << "\n  ┌";
+        for (size_t i = 0; i < 2 * board_size; i++)
+            cout << "─";
+        cout << "┐\n";
         for (size_t i = 0; i < board_size; i++)
-            cout << '-';
-        cout << "+\n";
-        for (const auto &row : board)
         {
-            cout << "|";
-            for (const auto &cell : row)
-                cout << cell.to_char();
-            cout << "|\n";
+            cout << setw(2) << i + 1;
+            cout << "│";
+            for (const auto &cell : board[i])
+                cout << " " << cell.to_char();
+            cout << "│\n";
         }
-        cout << '+';
-        for (size_t i = 0; i < board_size; i++)
-            cout << '-';
-        cout << '+';
+        cout << "  └";
+        for (size_t i = 0; i < 2 * board_size; i++)
+            cout << "─";
+        cout << "┘";
         cout << endl;
     }
 };
@@ -259,7 +293,7 @@ int main()
         if (side == Side::white)
         {
             optional<Position> move;
-            board.negamax(side, 3, &move);
+            board.negamax(side, 4, &move);
             if (!move)
             {
                 cout << "Draw!" << endl;
@@ -289,6 +323,7 @@ int main()
         cell = side;
         if (board.check_win(position))
         {
+            board.print();
             cout << cell.to_char() << " win!" << endl;
             break;
         }
