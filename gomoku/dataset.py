@@ -2,7 +2,7 @@ import hashlib
 import json
 import re
 import subprocess
-from argparse import ArgumentParser, Namespace
+from argparse import ArgumentParser, BooleanOptionalAction, Namespace
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -360,32 +360,66 @@ def parse_args() -> Namespace:
         "--output",
         type=Path,
         default="dataset",
-        help="NPZ file, or directory with --shard-games",
+        help="Output NPZ file, or directory if sharding is enabled",
     )
     parser.add_argument(
-        "--games", type=int, default=16384, help="Total games, including saved shards"
+        "--games",
+        type=int,
+        default=16384,
+        help="Total number of games, including those in existing shards",
     )
     parser.add_argument(
         "--timeout",
         type=int,
         default=0,
-        help="Time limit in ms per move, 0 disables it",
-    )
-    parser.add_argument("--max-node", type=int, default=30000)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument(
-        "--workers", type=int, default=24, help="Number of Rapfi processes"
+        help="Time limit per move in milliseconds (0 for no time limit)",
     )
     parser.add_argument(
-        "--shard-games", type=int, default=512, help="Games per resumable NPZ shard"
+        "--max-node",
+        type=int,
+        default=30000,
+        help="Node limit per move (0 for no node limit)",
     )
-    parser.add_argument("--opening-plies", type=int, default=OPENING_PLIES)
-    parser.add_argument("--opening-radius", type=int, default=OPENING_RADIUS)
+    parser.add_argument(
+        "--seed", type=int, default=42, help="Random seed for opening generation"
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=24,
+        help="Maximum number of concurrent Rapfi processes",
+    )
+    parser.add_argument(
+        "--shard",
+        action=BooleanOptionalAction,
+        default=False,
+        help="Enable resumable NPZ sharding",
+    )
+    parser.add_argument(
+        "--shard-size",
+        type=int,
+        default=512,
+        help="Number of games per batch or shard (0 for automatic batching without sharding)",
+    )
+    parser.add_argument(
+        "--opening-plies",
+        type=int,
+        default=OPENING_PLIES,
+        help="Number of moves in each random opening",
+    )
+    parser.add_argument(
+        "--opening-radius",
+        type=int,
+        default=OPENING_RADIUS,
+        help="Half-width of the square sampling area centered on the board",
+    )
     args = parser.parse_args()
-    if args.games < 1 or args.workers < 1 or args.shard_games < 0:
-        parser.error(
-            "--games and --workers must be positive and --shard-games nonnegative"
-        )
+    if args.games < 1 or args.workers < 1:
+        parser.error("--games and --workers must be positive")
+    if args.shard_size < 0:
+        parser.error("--shard-size must be nonnegative")
+    if args.shard and args.shard_size == 0:
+        parser.error("--shard-size must be positive when --shard is enabled")
     if args.timeout < 0 or args.max_node < 0 or not (args.timeout or args.max_node):
         parser.error("Set a positive node or time limit")
     if not (1 <= args.opening_plies <= 8 and 1 <= args.opening_radius <= SIZE // 2):
@@ -399,7 +433,7 @@ def parse_args() -> Namespace:
 def main():
     args = parse_args()
     rng = Random(args.seed)
-    if args.shard_games:
+    if args.shard:
         args.output.mkdir(parents=True, exist_ok=True)
         setting = shard_settings(args)
         setting_path = args.output / "setting.json"
@@ -412,8 +446,8 @@ def main():
             with setting_path.open("w", encoding="utf-8") as f:
                 json.dump(setting, f)
         parts = {
-            (first, min(first + args.shard_games, args.games)): None
-            for first in range(0, args.games, args.shard_games)
+            (first, min(first + args.shard_size, args.games)): None
+            for first in range(0, args.games, args.shard_size)
         }
         filename_pattern = re.compile(r"part-(\d+)-(\d+)\.npz")
         for path in args.output.glob("part-*-*.npz"):
@@ -428,7 +462,12 @@ def main():
             for start, end in parts
         ]
     else:
-        batch_size = (args.games + args.workers - 1) // args.workers
+        if args.shard_size:
+            batch_size = args.shard_size
+        else:
+            # batch_size = (args.games + args.workers - 1) // args.workers
+            target_batches = args.workers * 8
+            batch_size = (args.games + target_batches - 1) // target_batches
         jobs = [
             (first, min(first + batch_size, args.games), None)
             for first in range(0, args.games, batch_size)
@@ -440,21 +479,21 @@ def main():
     ]
     print_lock = Lock()
 
-    def run_batch(job: tuple[int, int, Path | None]) -> tuple[int, int, dict]:
+    def run_batch(job: tuple[int, int, Path | None]) -> tuple[int, int, dict | None]:
         start, end, output = job
         arrays = run_openings(args, openings[start:end])
         if output is not None:
             save_npz(output, arrays)
         with print_lock:
             print(f"Complete {start}-{end}", flush=True)
-        return start, end, arrays
+        return start, end, arrays if not args.shard else None
 
     chunks = []
-    pool = ThreadPoolExecutor(max_workers=args.workers)
-    for start, end, arrays in pool.map(run_batch, jobs):
-        if args.shard_games == 0:
-            chunks.append(arrays)
-    if args.shard_games == 0:
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        for start, end, arrays in pool.map(run_batch, jobs):
+            if not args.shard:
+                chunks.append(arrays)
+    if not args.shard:
         arrays = (
             chunks[0]
             if len(chunks) == 1

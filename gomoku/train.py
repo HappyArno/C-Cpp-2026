@@ -100,14 +100,13 @@ def train(model, dataloader, optimizer, device):
 def test(model, dataloader, device):
     model.eval()
     abs_error_sum = 0.0
-    normal_count = 0
+    count = 0
     for x, target, _weight in dataloader:
         target = target.to(device)
         pred = torch.tanh(model(x.to(device)).squeeze(-1))
-        normal = target.abs() <= NORMAL_SCALE
-        abs_error_sum += (pred[normal] - target[normal]).abs().sum().item()
-        normal_count += normal.sum().item()
-    return abs_error_sum / normal_count if normal_count else float("nan")
+        abs_error_sum += (pred - target).abs().sum().item()
+        count += target.numel()
+    return abs_error_sum / count if count else float("nan")
 
 
 def parse_args() -> Namespace:
@@ -126,21 +125,23 @@ def main():
     args = parse_args()
     model = NNUEModel().to(args.device)
     train_dataset = GomokuDataset(args.dataset)
-    train_dataloader = DataLoader(train_dataset, batch_size=args.batch, shuffle=True)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
-    for epoch in range(args.epochs):
-        print(f"Running epoch {epoch}...")
-        train(model, train_dataloader, optimizer, args.device)
-    torch.save(model.state_dict(), args.output)
-
-    train_dataloader = DataLoader(train_dataset, batch_size=args.batch)
-    train_mae = test(model, train_dataloader, args.device)
-    print(f"Train MAE: {train_mae}")
+    train_loader = DataLoader(train_dataset, batch_size=args.batch, shuffle=True)
+    train_eval_loader = DataLoader(train_dataset, batch_size=args.batch)
     if args.test:
         test_dataset = GomokuDataset(args.test)
-        test_dataloader = DataLoader(test_dataset, batch_size=args.batch)
-        test_mae = test(model, test_dataloader, args.device)
-        print(f"Test MAE: {test_mae}")
+        test_loader = DataLoader(test_dataset, batch_size=args.batch)
+    else:
+        test_loader = None
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
+    for epoch in range(args.epochs):
+        train(model, train_loader, optimizer, args.device)
+        train_mae = test(model, train_eval_loader, args.device)
+        if test_loader is not None:
+            test_mae = test(model, test_loader, args.device)
+        else:
+            test_mae = None
+        print(f"[Epoch {epoch + 1}] Train MAE: {train_mae}; Test MAE: {test_mae}")
+    torch.save(model.state_dict(), args.output)
 
 
 if __name__ == "__main__":
@@ -150,3 +151,4 @@ if __name__ == "__main__":
 # python dataset.py --output 16k-r3-p4-n30k
 # python merge.py --dir 16k-r3-p4-n30k
 # python train.py --dataset 16k-r3-p4-n30k.npz --test test.npz
+# python train.py --dataset 16k-r3-p4-n30k.npz --test test.npz --output model2.pt

@@ -9,8 +9,11 @@
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#include <torch/csrc/inductor/aoti_package/model_package_loader.h>
+#include <torch/torch.h>
 #include <vector>
 using namespace std;
+constexpr size_t BOARD_SIZE = 15;
 enum Side : int8_t
 {
     black = 1,
@@ -222,24 +225,27 @@ struct Board
                     moves.emplace_back(x, y);
         return moves;
     }
-    static constexpr int SCORE_INF = 0x3f3f3f3f;
-    static constexpr int WIN_SCORE = SCORE_INF - 1;
-    int negamax(Side side, int depth, int ply, int alpha, int beta, optional<Position> *best_move = nullptr)
+    using Score = float;
+    static constexpr Score SCORE_INF = 2000.;
+    static constexpr Score WIN_SCORE = 1000.;
+    Score negamax(Side side, int depth, int ply, Score alpha, Score beta, auto &&evaluator, optional<Position> *best_move = nullptr)
     {
+        // if (depth == 0)
+        //     return evaluate(side);
         if (depth == 0)
-            return evaluate(side);
-        int best = -SCORE_INF;
+            return evaluator(*this, side);
+        Score best = -SCORE_INF;
         for (Position position : generate_moves())
         {
             Cell &cell = at(position);
             if (!cell.is_empty())
                 continue;
             cell = side;
-            int score;
+            Score score;
             if (check_win(position))
                 score = WIN_SCORE - ply;
             else
-                score = -negamax(swap_side(side), depth - 1, ply + 1, -beta, -alpha);
+                score = -negamax(swap_side(side), depth - 1, ply + 1, -beta, -alpha, evaluator);
             cell = Cell();
             if (score > best)
             {
@@ -253,9 +259,9 @@ struct Board
         }
         return best == -SCORE_INF ? 0 : best;
     }
-    int negamax(Side side, int depth, optional<Position> *best_move = nullptr)
+    Score negamax(Side side, int depth, auto &&evaluator, optional<Position> *best_move = nullptr)
     {
-        return negamax(side, depth, 0, -SCORE_INF, SCORE_INF, best_move);
+        return negamax(side, depth, 0, -SCORE_INF, SCORE_INF, evaluator, best_move);
     }
     void print() const
     {
@@ -281,9 +287,32 @@ struct Board
         cout << endl;
     }
 };
+struct NnueEvaluator
+{
+    static constexpr size_t INPUT_LENGTH = BOARD_SIZE * BOARD_SIZE * 2 + 2;
+    torch::inductor::AOTIModelPackageLoader model;
+    torch::Tensor input = torch::empty({1, INPUT_LENGTH}, torch::kFloat32);
+    NnueEvaluator(const string &path) : model(path) {}
+    float operator()(const Board<BOARD_SIZE> &board, Side side)
+    {
+        c10::InferenceMode guard;
+        float *features = input.data_ptr<float>();
+        for (size_t x = 0; x < BOARD_SIZE; x++)
+            for (size_t y = 0; y < BOARD_SIZE; y++)
+            {
+                const Cell &cell = board.at(x, y);
+                const size_t i = 2 * (x * BOARD_SIZE + y);
+                features[i] = cell == Side::black;
+                features[i + 1] = cell == Side::white;
+            }
+        features[INPUT_LENGTH - 2] = side == Side::black;
+        features[INPUT_LENGTH - 1] = side == Side::white;
+        return model.run({input}).front().item<float>();
+    }
+};
 int main()
 {
-    constexpr size_t BOARD_SIZE = 15;
+    NnueEvaluator evaluator("model2.pt2");
     Board<BOARD_SIZE> board;
     Side side = Side::black;
     for (;;)
@@ -293,7 +322,7 @@ int main()
         if (side == Side::white)
         {
             optional<Position> move;
-            board.negamax(side, 4, &move);
+            float score = board.negamax(side, 4, evaluator, &move);
             if (!move)
             {
                 cout << "Draw!" << endl;
@@ -301,6 +330,7 @@ int main()
             }
             position = *move;
             cout << "AI: " << position.x + 1 << ' ' << position.y + 1 << endl;
+            cout << "Score: " << score << endl;
         }
         else
         {
@@ -331,3 +361,10 @@ int main()
     }
     return 0;
 }
+
+// https://docs.pytorch.org/cppdocs/
+// https://docs.pytorch.org/cppdocs/installing.html
+// https://docs.pytorch.org/docs/2.15/user_guide/torch_compiler/torch.compiler_aot_inductor.html
+// cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+// cmake --build build
+// GLOG_minloglevel=1 ./gomoku
