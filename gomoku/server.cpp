@@ -47,29 +47,29 @@ int main(int argc, char *argv[])
             "application/json"
         );
     });
-    Engine engine("model.lcl");
+    gomoku::Engine engine("model.lcl");
     std::mutex search_mutex;
     server.Post("/api/think", [&](const Request &req, Response &res) {
         const json data = json::parse(req.body);
         if (!data.is_object() || !data.contains("board"))
             throw std::invalid_argument("Expected a JSON object with a board");
         const json &board = data.at("board");
-        if (!board.is_array() || board.size() != Cells)
+        if (!board.is_array() || board.size() != gomoku::Cells)
             throw std::invalid_argument("board must contain 225 cells");
-        Grid grid;
-        for (std::size_t i = 0; i < Cells; i++)
+        gomoku::Grid grid;
+        for (std::size_t i = 0; i < gomoku::Cells; i++)
         {
             const auto cell = board.at(i);
-            if (!cell.is_number_integer() || (cell != Empty && cell != Black && cell != White))
+            if (!cell.is_number_integer() || (cell != gomoku::Empty && cell != gomoku::Black && cell != gomoku::White))
                 throw std::invalid_argument("Each cell must be 0, 1 or 2");
             grid[i] = cell.get<std::uint8_t>();
         }
-        Search::Options options;
+        gomoku::Search::Options options;
         if (data.contains("timeout"))
             options.timeout = milliseconds(data.at("timeout").get<std::int64_t>());
         if (data.contains("node_limit"))
             options.node_limit = data.at("node_limit").get<std::uint64_t>();
-        Search::Result result;
+        gomoku::Search::Result result;
         {
             std::lock_guard lock(search_mutex);
             if (req.is_connection_closed())
