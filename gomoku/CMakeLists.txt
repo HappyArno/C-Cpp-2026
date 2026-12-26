@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(gomoku LANGUAGES CXX)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+add_subdirectory(third_party)
+add_executable(gomoku server.cpp)
+target_compile_features(gomoku PRIVATE cxx_std_20)
+target_link_libraries(gomoku PRIVATE httplib::httplib nlohmann_json::nlohmann_json)
