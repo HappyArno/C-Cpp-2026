@@ -205,14 +205,14 @@ struct Search
     TranspositionTable &table;                                     // 置换表
     Options options;                                               // 搜索选项
     std::stop_token stop;                                          // 停止令牌，用于接收外部的搜索取消请求，中途停止搜索
-    Clock::time_point start, deadline;                             // 搜索开始与截止时间
+    Clock::time_point start;                                       // 搜索开始时间
     std::array<std::optional<Model::Accumulator>, 2> accumulators; // 两个行棋视角的累加器
     std::array<std::array<int, Cells>, 3> history{};               // 储存每一种颜色在每个位置落子时，历史上导致Beta剪枝的奖励分数，用于历史启发
     std::array<int, Cells + 1> killer;                             // 记录每个搜索层级ply最近一次导致非强制Beta剪枝的走法，用于杀手启发
     Result stats;                                                  // 搜索结果与统计信息
     int root_move = -1;
     Search(TranspositionTable &table, const Model *model, Options options, std::stop_token stop)
-        : table(table), options(options), stop(std::move(stop)), start(Clock::now()), deadline(start + options.timeout)
+        : table(table), options(options), stop(std::move(stop)), start(Clock::now())
     {
         killer.fill(-1);
         if (model)
@@ -224,7 +224,10 @@ struct Search
         // 节点预算逐个检查，计时和取消每32个节点检查一次
         // 中断直接退出递归，避免把未完成分支误当成和棋写入置换表
         if ((options.node_limit && stats.nodes >= options.node_limit) ||
-            (stats.nodes % 32 == 0 && (stop.stop_requested() || (options.timeout != options.timeout.zero() && Clock::now() >= deadline))))
+            (stats.nodes % 32 == 0 &&
+             (stop.stop_requested() ||
+              (options.timeout != options.timeout.zero() &&
+               std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start) >= options.timeout))))
             throw Interrupted();
         stats.nodes++;
     }
