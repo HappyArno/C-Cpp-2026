@@ -1,0 +1,218 @@
+/* 对局状态：行棋方棋子、状态和我方执子、手数和操作 */
+.status {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 50px;
+}
+
+.status .stone {
+    width: 42px;
+}
+
+.status-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.status h2 {
+    font-size: 19px;
+    line-height: 1.35;
+}
+
+.status-actions {
+    display: grid;
+    justify-items: end;
+    gap: 2px;
+    white-space: nowrap;
+}
+
+.move-count {
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.status[data-phase="thinking"] h2,
+.status[data-phase="over"] h2 {
+    color: var(--accent);
+}
+
+.status[data-phase="failed"] h2 {
+    color: var(--danger);
+}
+
+.status-panel > .error {
+    margin-top: 9px;
+}
+
+.control {
+    flex: none;
+    padding: 2px 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.control:enabled:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.control:disabled {
+    color: var(--muted);
+}
+
+/* 搜索限制：文本输入框和预设按钮使用同一个受控值 */
+.settings {
+    display: grid;
+    gap: 14px;
+}
+
+.limit-field {
+    min-width: 0;
+}
+
+.field-label input {
+    flex: 0 1 48%;
+    min-width: 0;
+    width: 48%;
+    min-height: 37px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    text-align: right;
+}
+
+.field-label input:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+
+.field-label input[aria-invalid="true"] {
+    border-color: var(--danger);
+    outline-color: var(--danger);
+}
+
+.presets {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+    margin-top: 7px;
+    padding: 3px;
+    border-radius: 6px;
+    background: #eae9e5;
+}
+
+.presets button {
+    min-width: 0;
+    padding: 6px 1px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    white-space: nowrap;
+    font-size: 12px;
+}
+
+.presets button:hover {
+    background: #ffffff95;
+}
+
+.presets button[aria-pressed="true"] {
+    color: var(--accent);
+    background: var(--surface);
+    box-shadow: 0 1px 3px #0000001a;
+    font-weight: 650;
+}
+
+/* 对局操作：悔棋占一整行，后面是两列等宽的开局按钮 */
+.section-heading {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.action-icon {
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1;
+}
+
+.section-heading .action-icon {
+    color: var(--accent);
+}
+
+.game-actions, .new-game {
+    display: grid;
+    gap: 14px;
+}
+
+.new-game {
+    gap: 9px;
+}
+
+.action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    font-weight: 550;
+}
+
+.action:enabled:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.action:disabled {
+    border-color: var(--border);
+    background: transparent;
+    color: #92949a;
+}
+
+.sides {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.sides .action {
+    padding-inline: 6px;
+    white-space: nowrap;
+}
+
+.sides .stone {
+    flex: none;
+    width: 20px;
+}
+
+/* 开局按钮是立即执行的动作，并非当前执子方的选择状态 */
+.sides .action:enabled:hover {
+    background: var(--accent-soft);
+}
+
+@media (min-width: 801px) and (max-height: 820px) {
+    .settings, .game-actions {
+        gap: 10px;
+    }
+}
+
+@media (max-width: 800px) {
+    .field-label input {
+        font-size: 16px;
+    }
+
+    .presets button {
+        font-size: 13px;
+    }
+}

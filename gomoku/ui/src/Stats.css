@@ -1,0 +1,55 @@
+/* 统计信息：术语和对应数值组成两列，数字靠右对齐 */
+.stats-heading {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    align-items: baseline;
+}
+
+.stats dl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 9px;
+    margin-top: 13px;
+}
+
+.stats dt {
+    color: var(--muted);
+}
+
+.stats dd {
+    text-align: right;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.stats dl + .note {
+    margin-top: 10px;
+}
+
+.stats details {
+    margin-top: 14px;
+}
+
+.stats summary {
+    color: var(--accent);
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.stats details dl {
+    margin-top: 9px;
+    font-size: 13px;
+    row-gap: 7px;
+}
+
+@media (min-width: 801px) and (max-height: 820px) {
+    .stats dl {
+        row-gap: 6px;
+        margin-top: 9px;
+    }
+
+    .stats details {
+        margin-top: 10px;
+    }
+}
