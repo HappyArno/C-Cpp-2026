@@ -47,25 +47,6 @@
     margin-top: 9px;
 }
 
-.control {
-    flex: none;
-    padding: 2px 0;
-    border: none;
-    background: none;
-    color: var(--accent);
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.control:enabled:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-.control:disabled {
-    color: var(--muted);
-}
-
 /* 搜索限制：文本输入框和预设按钮使用同一个受控值 */
 .settings {
     display: grid;

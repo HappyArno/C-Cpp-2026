@@ -68,7 +68,39 @@ button:disabled {
 }
 
 .app-header {
+    flex-wrap: wrap;
     margin-bottom: 23px;
+}
+
+/* 标题旁的服务状态与右侧的当前行棋状态分开显示 */
+.engine-health {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.engine-health [role="status"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.engine-health [role="status"]::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.engine-health[data-status="online"] {
+    color: var(--accent);
+}
+
+.engine-health[data-status="offline"] {
+    color: var(--danger);
 }
 
 .layout {
@@ -106,6 +138,25 @@ button:disabled {
     color: var(--danger);
     font-size: 13px;
     overflow-wrap: anywhere;
+}
+
+.control {
+    flex: none;
+    padding: 2px 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.control:enabled:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.control:disabled {
+    color: var(--muted);
 }
 
 /* 屏幕高度较小时压缩纵向间距，避免侧栏过长 */
