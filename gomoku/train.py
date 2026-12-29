@@ -93,7 +93,7 @@ class EvalKind(IntEnum):
 
 def parse_args(argv=None):
     parser = ArgumentParser()
-    parser.add_argument("--dataset", type=Path, default=Path("dataset-expanded.npz"))
+    parser.add_argument("--dataset", type=Path, default=Path("dataset.npz"))
     parser.add_argument("--output", type=Path, default=Path("model.pt"))
     parser.add_argument("--export", type=Path, default=Path("model.lcl"))
     parser.add_argument("--epochs", type=int, default=EPOCHS)
