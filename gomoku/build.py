@@ -241,6 +241,8 @@ def build_all(args):
     server(args)
     needs_training = not MODEL_PT.is_file() or not MODEL_LCL.is_file()
     if not DATASET.is_file() and (needs_training or not args.no_dataset):
+        if args.engine is None:
+            download(args)
         dataset(args)
     if needs_training:
         train(args)
@@ -251,7 +253,10 @@ def build_all(args):
 ALL_COMMAND = Command(
     "all",
     build_all,
-    DATASET_COMMAND.arguments + SERVER_COMMAND.arguments + PACKAGE_COMMAND.arguments,
+    DOWNLOAD_COMMAND.arguments
+    + DATASET_COMMAND.arguments
+    + SERVER_COMMAND.arguments
+    + PACKAGE_COMMAND.arguments,
 )
 
 
