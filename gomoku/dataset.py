@@ -1,3 +1,22 @@
+"""使用 Rapfi 教师引擎生成带评价标签的五子棋局面数据集。
+
+通过多个开局采样树收集普通、战术和偏差局面，以当前行棋方的评价为标签。
+默认输出 dataset.npz，并在 dataset.parts/ 中保留每棵树的检查点，
+dataset.openings.json 中保存开局生成进度；使用相同采样配置可断点续跑。
+使用 --shard 时只保存分片，不生成合并后的 NPZ 文件。
+
+NPZ 数据格式（N 为样本数）：
+- boards: (N, 15, 15)，uint8，0/1/2 分别表示空格、黑棋、白棋。
+- eval_kinds: (N,)，uint8，0/1/2/3 分别表示无标签、普通评价、强制胜、强制负。
+- eval_values: (N,)，int32，普通评价为教师分数，强制胜负为距离（-1 表示未知）。
+- root_ids: (N,)，int64，样本所属采样树的编号。
+- root_keys: (N,)，S64，根开局对称规范化后棋盘的 SHA-256 十六进制摘要。
+- sample_types: (N,)，uint8，0/1/2 分别表示普通、战术和偏差样本。
+
+无有效评价的局面不会写入训练样本。默认对旋转和镜像等价的局面去重，
+重复样本优先保留战术标签，其次为偏差标签和普通标签。
+"""
+
 import errno
 import hashlib
 import json
@@ -5,7 +24,12 @@ import re
 import signal
 import subprocess
 import sys
-from argparse import ArgumentParser, BooleanOptionalAction, Namespace
+from argparse import (
+    ArgumentDefaultsHelpFormatter,
+    ArgumentParser,
+    BooleanOptionalAction,
+    Namespace,
+)
 from collections import deque
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -1077,84 +1101,145 @@ def generate_tree(args: Namespace, tree_id: int, opening: Sequence[Move]):
 
 
 def parse_args() -> Namespace:
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--engine", type=Path, default="./pbrain-rapfi-linux-clang-avx512vnni"
+    parser = ArgumentParser(
+        description=__doc__.split("\n\n", 1)[0],
+        formatter_class=ArgumentDefaultsHelpFormatter,
+        epilog="使用相同采样配置重新运行可从检查点继续；--shard 仅保存分片。",
     )
-    parser.add_argument(
+
+    io = parser.add_argument_group("输入与输出")
+    io.add_argument(
+        "--engine",
+        type=Path,
+        default="./pbrain-rapfi-linux-clang-avx512vnni",
+        help="Rapfi 教师引擎可执行文件路径",
+    )
+    io.add_argument(
         "--output",
         type=Path,
         default="dataset",
-        help="NPZ file, or directory with --shard",
+        help="输出 NPZ 文件路径，--shard 模式下为分片目录",
     )
-    parser.add_argument(
-        "--trees", type=int, default=256, help="Number of unique complete openings"
+    io.add_argument(
+        "--shard",
+        action="store_true",
+        help="每棵采样树保存为独立文件，不合并为单个 NPZ",
     )
-    parser.add_argument("--opening-plies", type=int, default=8)
-    parser.add_argument(
+
+    opening = parser.add_argument_group("开局生成")
+    opening.add_argument(
+        "--trees", type=int, default=256, help="独立采样树（不同开局）的数量"
+    )
+    opening.add_argument(
+        "--opening-plies", type=int, default=8, help="每个完整开局的落子手数"
+    )
+    opening.add_argument(
         "--opening-max-abs",
         type=int,
         default=1200,
-        help="Reject unbalanced opening scores; 0 disables",
+        help="允许的开局普通评价绝对值上限；0 表示不限制",
     )
-    parser.add_argument(
+    opening.add_argument(
         "--opening-attempts",
         type=int,
         default=0,
-        help="Attempt limit; 0=max(1000, trees*100)",
+        help="生成开局的最大尝试次数；0 表示 max(1000, trees * 100)",
     )
-    parser.add_argument("--rollouts", type=int, default=64)
-    parser.add_argument("--first-radius", type=int, default=FIRST_RADIUS)
-    parser.add_argument("--candidates", type=int, default=4)
-    parser.add_argument(
+    opening.add_argument(
+        "--first-radius",
+        type=int,
+        default=FIRST_RADIUS,
+        help="首着距棋盘中心的采样半径",
+    )
+
+    sampling = parser.add_argument_group("普通采样")
+    sampling.add_argument(
+        "--rollouts", type=int, default=64, help="每棵采样树的随机续弈次数"
+    )
+    sampling.add_argument(
+        "--candidates", type=int, default=4, help="MultiPV 搜索的候选走法数量上限"
+    )
+    sampling.add_argument(
         "--expand-plies",
         type=int,
         default=10,
-        help="Total occupied-cell count, not additional plies",
+        help="前期展开结束时的总落子手数（含开局），而非额外手数",
     )
-    parser.add_argument("--max-plies", type=int, default=64)
-    parser.add_argument(
+    sampling.add_argument(
+        "--max-plies", type=int, default=64, help="采样路径的总落子手数上限"
+    )
+    sampling.add_argument(
         "--mate-samples",
         type=int,
         default=2,
-        help="MATE limit per ordinary path; extra branches have a separate length bound",
+        help="每条普通采样路径的强制胜负样本数量上限",
     )
-    parser.add_argument(
+
+    branches = parser.add_argument_group("额外分支")
+    branches.add_argument(
         "--tactical-prob",
         type=float,
         default=0.25,
-        help="Probability of inspecting each new parent for tactical branches",
+        help="对每个新父局面尝试进行战术采样的概率",
     )
-    parser.add_argument("--deviation-prob", type=float, default=0.15)
-    parser.add_argument("--tactical-branches", type=int, default=3)
-    parser.add_argument("--deviation-branches", type=int, default=2)
-    parser.add_argument("--tactical-plies", type=int, default=2)
-    parser.add_argument(
+    branches.add_argument(
+        "--deviation-prob",
+        type=float,
+        default=0.15,
+        help="对每个新父局面尝试进行偏差采样的概率",
+    )
+    branches.add_argument(
+        "--tactical-branches", type=int, default=3, help="每个父局面的战术分支数量上限"
+    )
+    branches.add_argument(
+        "--deviation-branches", type=int, default=2, help="每个父局面的偏差分支数量上限"
+    )
+    branches.add_argument(
+        "--tactical-plies", type=int, default=2, help="每条额外战术分支的最大续弈手数"
+    )
+    branches.add_argument(
         "--label-multiplier",
         type=int,
         default=3,
-        help="Tactical label search node/time budget multiplier",
+        help="战术标签搜索预算相对于普通搜索的倍率",
     )
-    parser.add_argument("--max-node", type=int, default=MAX_NODE)
-    parser.add_argument(
+
+    search = parser.add_argument_group("教师引擎搜索限制")
+    search.add_argument(
+        "--max-node",
+        type=int,
+        default=MAX_NODE,
+        help="普通搜索的节点数预算；0 表示不限制",
+    )
+    search.add_argument(
         "--timeout",
         type=int,
         default=0,
-        help="Milliseconds per ordinary search; 0=unlimited",
+        help="普通搜索的时间预算（毫秒）；0 表示不限制",
     )
-    parser.add_argument("--workers", type=int, default=24)
-    parser.add_argument(
+    search.add_argument(
         "--engine-retries",
         type=int,
         default=2,
-        help="Retry a failed whole opening/tree from its original seed (0=fail immediately)",
+        help="引擎发生可恢复故障后以原随机种子重试整个开局或采样树的次数；0 表示不重试",
     )
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument(
-        "--shard", action="store_true", help="Save/resume one file per complete opening"
+
+    runtime = parser.add_argument_group("运行配置")
+    runtime.add_argument("--workers", type=int, default=24, help="并行采样 worker 数量")
+    runtime.add_argument("--seed", type=int, default=42, help="随机种子")
+    runtime.add_argument(
+        "--dedup-symmetry",
+        action=BooleanOptionalAction,
+        default=True,
+        help="将旋转和镜像等价的局面视为相同局面",
     )
-    parser.add_argument("--dedup-symmetry", action=BooleanOptionalAction, default=True)
-    parser.add_argument("--progress-every", type=int, default=256)
+    runtime.add_argument(
+        "--progress-every",
+        type=int,
+        default=256,
+        help="每棵采样树的搜索进度打印间隔（搜索次数）；0 表示关闭",
+    )
+
     args = parser.parse_args()
     if (
         min(

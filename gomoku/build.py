@@ -1,3 +1,10 @@
+"""五子棋项目的构建与打包脚本。
+
+all 子命令负责协调完整构建流程，按需准备 Rapfi 教师引擎，
+并复用已存在的数据集与模型。各独立子命令也可以单独执行。
+所有构建步骤均以本脚本所在目录为项目根目录。
+"""
+
 import hashlib
 import platform
 import shlex
@@ -52,6 +59,7 @@ class Command:
 
 
 def download(args):
+    """下载、校验并解压 Rapfi 教师引擎；目录已存在时跳过。"""
     print("[DOWNLOAD]")
     if RAPFI_DIR.is_dir():
         print(f"引擎已存在，跳过下载：{RAPFI_DIR}")
@@ -85,7 +93,13 @@ def download(args):
 DOWNLOAD_COMMAND = Command(
     "download",
     download,
-    [Argument("--archive", type=Path, help="从本地Rapfi-engine.7z安装")],
+    [
+        Argument(
+            "--archive",
+            type=Path,
+            help="使用本地 Rapfi-engine.7z；未指定时从 GitHub 下载",
+        )
+    ],
 )
 
 
@@ -149,6 +163,7 @@ def find_engine() -> Path | None:
 
 
 def dataset(args, *defaults):
+    """使用 Rapfi 生成训练数据集。"""
     print("[DATASET]")
     engine = args.engine or find_engine()
     engine_option = ["--engine", engine] if engine else []
@@ -159,12 +174,22 @@ def dataset(args, *defaults):
 DATASET_COMMAND = Command(
     "dataset",
     dataset,
-    [Argument("--engine", type=Path, help="手动指定Rapfi可执行文件")],
+    [
+        Argument(
+            "--engine",
+            type=Path,
+            help=(
+                "手动指定 Rapfi 可执行文件（all 跳过自动下载）；"
+                "未指定时尝试从 rapfi/ 自动选择"
+            ),
+        )
+    ],
     True,
 )
 
 
 def train(args, *defaults):
+    """训练并导出局面评估模型。"""
     run(
         args,
         sys.executable,
@@ -180,6 +205,7 @@ TRAIN_COMMAND = Command("train", train, [], True)
 
 
 def server(args):
+    """编译并安装 C++ 服务端。"""
     print("[SERVER]")
     run(args, "cmake", f"-DTARGET={args.target}", "-P", "build_server.cmake")
 
@@ -187,11 +213,23 @@ def server(args):
 SERVER_COMMAND = Command(
     "server",
     server,
-    [Argument("--target", choices=["native", "cross", "both", "auto"], default="auto")],
+    [
+        Argument(
+            "--target",
+            choices=["native", "cross", "both", "auto"],
+            default="auto",
+            help=(
+                "native：原生编译；cross：Linux 到 Windows x86-64 交叉编译；"
+                "both：两者均构建；auto：检测到可用的交叉编译器时构建两者，"
+                "否则仅原生编译（默认：auto）"
+            ),
+        )
+    ],
 )
 
 
 def ui(args):
+    """按需安装前端依赖并构建 Web UI。"""
     print("[UI]")
     if not (UI_DIR / "node_modules").is_dir():
         run(args, "pnpm", "install", "--frozen-lockfile", cwd=UI_DIR)
@@ -207,6 +245,7 @@ def require_file(path):
 
 
 def package(args):
+    """汇总已有产物至 dist/ 并生成 gomoku.zip。"""
     print("[PACKAGE]")
     if args.dry_run:
         return
@@ -232,11 +271,18 @@ def package(args):
 PACKAGE_COMMAND = Command(
     "package",
     package,
-    [Argument("--no-dataset", action="store_true", help="发布包省略数据集")],
+    [
+        Argument(
+            "--no-dataset",
+            action="store_true",
+            help="发布包不包含数据集；若需要训练模型，all 仍会按需生成数据集",
+        )
+    ],
 )
 
 
 def build_all(args):
+    """执行完整构建流程，复用已有数据集与模型，按需准备 Rapfi。"""
     print("[ALL]")
     server(args)
     needs_training = not MODEL_PT.is_file() or not MODEL_LCL.is_file()
@@ -272,12 +318,30 @@ COMMANDS = [
 
 
 def main():
-    parser = ArgumentParser(allow_abbrev=False)
-    parser.add_argument("--dry-run", action="store_true")
-    subparsers = parser.add_subparsers(required=True)
+    parser = ArgumentParser(description=__doc__, allow_abbrev=False)
+    dry_run_help = "显示构建步骤和外部命令，不执行实际操作"
+    parser.add_argument("--dry-run", action="store_true", help=dry_run_help)
+    subparsers = parser.add_subparsers(required=True, title="子命令")
     for command in COMMANDS:
-        sub = subparsers.add_parser(command.name, allow_abbrev=False)
-        sub.add_argument("--dry-run", action="store_true", default=SUPPRESS)
+        epilog = None
+        if command.forward:
+            if command.name == "ui":
+                epilog = "可使用 -- 将后续参数转发给 pnpm build。"
+            else:
+                epilog = (
+                    f"可使用 -- 将后续参数转发给 {command.name}.py，"
+                    f"例如：python build.py {command.name} -- --help"
+                )
+        sub = subparsers.add_parser(
+            command.name,
+            help=command.func.__doc__,
+            description=command.func.__doc__,
+            epilog=epilog,
+            allow_abbrev=False,
+        )
+        sub.add_argument(
+            "--dry-run", action="store_true", default=SUPPRESS, help=dry_run_help
+        )
         for argument in command.arguments:
             sub.add_argument(*argument.args, **argument.kwargs)
         sub.set_defaults(func=command.func, forward=command.forward)

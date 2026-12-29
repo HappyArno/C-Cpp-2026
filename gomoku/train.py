@@ -1,7 +1,14 @@
+"""训练并导出五子棋局面评估模型。
+
+读取 dataset.py 生成的合并 NPZ 数据集，按根开局分组划分训练集与验证集。
+训练采用 Adam 优化器及 Smooth L1 损失，保存验证集 MAE 最低的模型，
+训练结束后导出供 C++ 引擎读取的权重。
+"""
+
 import json
 import math
 import struct
-from argparse import ArgumentParser
+from argparse import ArgumentDefaultsHelpFormatter, ArgumentParser
 from dataclasses import dataclass
 from enum import IntEnum
 from itertools import combinations, permutations, product
@@ -92,16 +99,30 @@ class EvalKind(IntEnum):
 
 
 def parse_args(argv=None):
-    parser = ArgumentParser()
-    parser.add_argument("--dataset", type=Path, default=Path("dataset.npz"))
-    parser.add_argument("--output", type=Path, default=Path("model.pt"))
-    parser.add_argument("--export", type=Path, default=Path("model.lcl"))
-    parser.add_argument("--epochs", type=int, default=EPOCHS)
-    parser.add_argument("--batch", type=int, default=BATCH_SIZE)
-    parser.add_argument("--lr", type=float, default=LEARNING_RATE)
-    parser.add_argument("--seed", type=int, default=SEED)
+    parser = ArgumentParser(
+        description=__doc__,
+        formatter_class=ArgumentDefaultsHelpFormatter,
+    )
     parser.add_argument(
-        "--device", default="cuda" if torch.cuda.is_available() else "cpu"
+        "--dataset", type=Path, default=Path("dataset.npz"), help="输入 NPZ 数据集路径"
+    )
+    parser.add_argument(
+        "--output", type=Path, default=Path("model.pt"), help="PyTorch 模型参数保存路径"
+    )
+    parser.add_argument(
+        "--export",
+        type=Path,
+        default=Path("model.lcl"),
+        help="C++ 引擎模型权重导出路径",
+    )
+    parser.add_argument("--epochs", type=int, default=EPOCHS, help="训练轮数")
+    parser.add_argument("--batch", type=int, default=BATCH_SIZE, help="批大小")
+    parser.add_argument("--lr", type=float, default=LEARNING_RATE, help="学习率")
+    parser.add_argument("--seed", type=int, default=SEED, help="随机种子")
+    parser.add_argument(
+        "--device",
+        default="cuda" if torch.cuda.is_available() else "cpu",
+        help="训练设备，例如 cpu、cuda 或 cuda:0；未指定时自动选择 CUDA 或 CPU",
     )
     args = parser.parse_args(argv)
     if (
