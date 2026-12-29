@@ -34,7 +34,7 @@ function(build_server dir)
     execute_process(COMMAND "${CMAKE_COMMAND}" --build "${root}/${dir}"
         --config Release --parallel COMMAND_ERROR_IS_FATAL ANY)
     execute_process(COMMAND "${CMAKE_COMMAND}" --install "${root}/${dir}"
-        --config Release --prefix "${root}/dist" COMMAND_ERROR_IS_FATAL ANY)
+        --config Release --prefix "${root}/dist" --strip COMMAND_ERROR_IS_FATAL ANY)
 endfunction()
 
 if("${TARGET}" STREQUAL "native" OR "${TARGET}" STREQUAL "both")
